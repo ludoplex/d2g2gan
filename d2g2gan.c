@@ -26,6 +26,7 @@
  *     arena invariants at entry; finite-checks run at a fixed cadence outside inner loops.
  */
 #define _POSIX_C_SOURCE 200809L
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -47,8 +48,18 @@ typedef int fint;                /* OpenBLAS / LAPACKE default: 32-bit Fortran I
 #endif
 extern void sgemm_(const char *ta, const char *tb, const fint *m, const fint *n, const fint *k, const float *alpha,
                    const float *a, const fint *lda, const float *b, const fint *ldb, const float *beta, float *c, const fint *ldc);
+/* gfortran-built LAPACK (OpenBLAS on Linux) takes one hidden size_t length per CHARACTER argument, after the
+ * visible arguments. f2c CLAPACK and Apple Accelerate use the CLAPACK interface, which has no hidden lengths.
+ * sgemm_ needs none: OpenBLAS implements BLAS in C (interface/gemm.c) without them. */
+#if !defined(CLAPACK_F2C_WRAP) && !defined(__APPLE__)
+#define FSTRLEN_DECL2 , size_t, size_t
+#define FSTRLEN_ARG2  , (size_t)1, (size_t)1
+#else
+#define FSTRLEN_DECL2
+#define FSTRLEN_ARG2
+#endif
 extern void ssyev_(const char *jobz, const char *uplo, const fint *n, float *a, const fint *lda, float *w,
-                   float *work, const fint *lwork, fint *info);
+                   float *work, const fint *lwork, fint *info FSTRLEN_DECL2);
 extern void sgeqrf_(const fint *m, const fint *n, float *a, const fint *lda, float *tau, float *work, const fint *lwork, fint *info);
 extern void sorgqr_(const fint *m, const fint *n, const fint *k, float *a, const fint *lda, const float *tau,
                     float *work, const fint *lwork, fint *info);
@@ -311,12 +322,12 @@ static void sym_sqrt2(float A[4], float R[4])
 {
     fint n = 2, lda = 2, lwork = 64, info = 0; float w[2], work[64], V[4];
     memcpy(V, A, sizeof V);
-    ssyev_("V", "U", &n, V, &lda, w, work, &lwork, &info); ASSERT_MSG(info == 0, "ssyev info=%ld", (long)info);
+    ssyev_("V", "U", &n, V, &lda, w, work, &lwork, &info FSTRLEN_ARG2); ASSERT_MSG(info == 0, "ssyev info=%ld", (long)info);
     w[0] = sqrtf(fmaxf(w[0], 0.0f)); w[1] = sqrtf(fmaxf(w[1], 0.0f));
-    /* R = V diag(sqrt w) V^T */
-    for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) {
-        float s = 0; for (int k = 0; k < 2; k++) s += V[k * 2 + i] * w[k] * V[k * 2 + j]; R[j * 2 + i] = s;
-    }
+    /* R = V diag(sqrt w) V^T. ssyev returns V col-major, so the row-major buffer V holds Vt = V^T.
+     * With Y = diag(sqrt w) Vt (row k of Vt scaled by w[k]), R = Vt^T Y. R is symmetric, so its layout is moot. */
+    float Y[4] = { w[0] * V[0], w[0] * V[1], w[1] * V[2], w[1] * V[3] };
+    gemm('T', 'N', 2, 2, 2, 1.0f, V, 2, Y, 2, 0.0f, R, 2);
 }
 /* Frechet distance between Gaussians fit to two sample sets: |mu1-mu2|^2 + tr(S1 + S2 - 2 sqrt(sqrt(S1) S2 sqrt(S1))) */
 static float frechet2(const float *a, int na, const float *b, int nb)
@@ -325,8 +336,8 @@ static float frechet2(const float *a, int na, const float *b, int nb)
     moments2(a, na, mua, Sa); moments2(b, nb, mub, Sb);
     sym_sqrt2(Sa, Ra);
     /* M = Ra Sb Ra (all symmetric 2x2, col-major == row-major for symmetric) */
-    for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) { float s = 0; for (int k = 0; k < 2; k++) s += Ra[i * 2 + k] * Sb[k * 2 + j]; T[i * 2 + j] = s; }
-    for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) { float s = 0; for (int k = 0; k < 2; k++) s += T[i * 2 + k] * Ra[k * 2 + j]; M[i * 2 + j] = s; }
+    gemm('N', 'N', 2, 2, 2, 1.0f, Ra, 2, Sb, 2, 0.0f, T, 2);                 /* T = Ra Sb */
+    gemm('N', 'N', 2, 2, 2, 1.0f, T, 2, Ra, 2, 0.0f, M, 2);                  /* M = T Ra  */
     M[1] = M[2] = 0.5f * (M[1] + M[2]);                                        /* symmetrize fp noise */
     sym_sqrt2(M, Rm);
     float d0 = mua[0] - mub[0], d1 = mua[1] - mub[1];
@@ -357,18 +368,34 @@ typedef struct { int B, Z, H, X, steps, eval_every; float lr, lambda; uint64_t s
 
 static double now_s(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (double)ts.tv_sec + 1e-9 * (double)ts.tv_nsec; }
 
+/* strict flag parsing: the whole string must convert, and the value must be in [lo, hi] */
+static int parse_int(const char *flag, const char *s, long lo, long hi, int *out)
+{
+    char *e; errno = 0; long v = strtol(s, &e, 10);
+    if (errno || e == s || *e || v < lo || v > hi) { fprintf(stderr, "%s: need an integer in [%ld, %ld], got '%s'\n", flag, lo, hi, s); return 0; }
+    *out = (int)v; return 1;
+}
+static int parse_float(const char *flag, const char *s, float lo, float hi, float *out)
+{
+    char *e; errno = 0; float v = strtof(s, &e);
+    if (errno || e == s || *e || !isfinite(v) || v < lo || v > hi) { fprintf(stderr, "%s: need a number in [%g, %g], got '%s'\n", flag, lo, hi, s); return 0; }
+    *out = v; return 1;
+}
+
 int main(int argc, char **argv)
 {
     Cfg c = { 256, 8, 64, 2, 6000, 500, 2e-4f, 0.5f, 0x9E3779B97F4A7C15ULL };
     for (int i = 1; i + 1 < argc; i += 2) {
-        if (!strcmp(argv[i], "--steps")) c.steps = atoi(argv[i + 1]);
-        else if (!strcmp(argv[i], "--batch")) c.B = atoi(argv[i + 1]);
-        else if (!strcmp(argv[i], "--hidden")) c.H = atoi(argv[i + 1]);
-        else if (!strcmp(argv[i], "--lr")) c.lr = (float)atof(argv[i + 1]);
-        else if (!strcmp(argv[i], "--lambda")) { char *e; c.lambda = strtof(argv[i + 1], &e); if (*e) { fprintf(stderr, "--lambda: not a number: %s\n", argv[i + 1]); return 2; } }
-        else if (!strcmp(argv[i], "--seed")) c.seed = strtoull(argv[i + 1], NULL, 0);
-        else if (!strcmp(argv[i], "--eval-every")) c.eval_every = atoi(argv[i + 1]);
+        const char *f = argv[i], *v = argv[i + 1]; int ok;
+        if (!strcmp(f, "--steps")) ok = parse_int(f, v, 1, 100000000L, &c.steps);
+        else if (!strcmp(f, "--batch")) ok = parse_int(f, v, 8, 1 << 20, &c.B);
+        else if (!strcmp(f, "--hidden")) ok = parse_int(f, v, 1, 1 << 16, &c.H);
+        else if (!strcmp(f, "--lr")) ok = parse_float(f, v, 1e-9f, 1.0f, &c.lr);
+        else if (!strcmp(f, "--lambda")) ok = parse_float(f, v, 0.0f, 1e6f, &c.lambda);
+        else if (!strcmp(f, "--seed")) { char *e; errno = 0; c.seed = strtoull(v, &e, 0); ok = !errno && e != v && !*e; if (!ok) fprintf(stderr, "--seed: not an unsigned integer: '%s'\n", v); }
+        else if (!strcmp(f, "--eval-every")) ok = parse_int(f, v, 1, 100000000L, &c.eval_every);
         else { fprintf(stderr, "usage: %s [--steps N] [--batch B] [--hidden H] [--lr f] [--lambda f] [--seed n] [--eval-every N]\n", argv[0]); return 2; }
+        if (!ok) return 2;
     }
     if ((argc - 1) & 1) { fprintf(stderr, "%s: flag %s has no value\n", argv[0], argv[argc - 1]); return 2; }
     ASSERT(c.B >= 8 && c.Z > 0 && c.H > 0 && c.X == 2 && c.steps > 0 && c.eval_every > 0 && c.lr > 0 && c.lambda >= 0);
@@ -439,7 +466,6 @@ int main(int argc, char **argv)
             lG[k] = lr_ + c.lambda * lc_;
         }
 
-        if (frame.total_used > peak_frame) peak_frame = frame.total_used;
         if (step % c.eval_every == 0 || step == c.steps) {
             int n = 4096;
             float *ze = arena_floats(&frame, (size_t)n * c.Z); float *xe = arena_floats(&frame, (size_t)2 * n * c.X);
@@ -455,6 +481,7 @@ int main(int argc, char **argv)
                    step, lDr, lDc, lG[0], lG[1], cov0, cov1, covU, hq0, hq1, hqU, fd0, fd1, fdU, now_s() - t0);
             fflush(stdout);
         }
+        if (frame.total_used > peak_frame) peak_frame = frame.total_used;   /* after eval: its 4096-sample buffers count */
         arena_reset_to(&frame, fm);
         ASSERT(frame.total_used == 0 && frame.n_chunks >= 1);
     }
@@ -464,7 +491,8 @@ int main(int argc, char **argv)
         FILE *f = fopen("samples.tsv", "w"); ASSERT(f);
         for (int k = 0; k < 2; k++) { fill_gauss(&rng, ze, (size_t)n * c.Z, 1.0f); Act e = mlp_fwd(&frame, &G[k], ze, n);
             for (int i = 0; i < n; i++) fprintf(f, "%d\t%.5f\t%.5f\n", k, e.y[2 * i], e.y[2 * i + 1]); }
-        fclose(f);
+        ASSERT(fclose(f) == 0);
+        if (frame.total_used > peak_frame) peak_frame = frame.total_used;
     }
     printf("frame arena peak %zu B (%zu chunks reserved %zu B); persist %zu B; elapsed %.2fs; %.1f steps/s\n",
            peak_frame, frame.n_chunks, frame.total_reserved, persist.total_used, now_s() - t0, c.steps / (now_s() - t0));

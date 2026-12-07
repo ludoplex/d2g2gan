@@ -1,0 +1,12 @@
+# d2g2gan native run  2026-12-07T08:41:57Z  host=[Darwin arm64 Apple M2 Max]  args=[--hidden 128 --lr 1e-3 --steps 6000 --eval-every 1000]
+# build: make native (Accelerate)
+cc -O2 -std=c11 -Wall -Wextra -o build/d2g2gan.native d2g2gan.c -framework Accelerate -lm
+d2g2gan  B=256 Z=8 H=128 steps=6000 lr=0.001 lambda=0.5 seed=0x9e3779b97f4a7c15
+persist arena: 1048576 B reserved / 62464 B used / 64 allocs
+step  1000  L_Dr=1.294 L_Dc=0.000 L_G0=0.768 L_G1=0.737 | modes G0=2 G1=1 union=2/8  hq G0=0.05 G1=0.04 union=0.04 | FD G0=2.949 G1=2.783 union=0.026 | 0.5s
+step  2000  L_Dr=1.264 L_Dc=0.000 L_G0=0.751 L_G1=0.792 | modes G0=4 G1=4 union=8/8  hq G0=0.36 G1=0.37 union=0.36 | FD G0=2.269 G1=2.213 union=0.002 | 1.1s
+step  3000  L_Dr=1.213 L_Dc=0.000 L_G0=0.821 L_G1=0.874 | modes G0=4 G1=4 union=8/8  hq G0=0.52 G1=0.55 union=0.53 | FD G0=2.260 G1=2.250 union=0.019 | 1.6s
+step  4000  L_Dr=1.181 L_Dc=0.000 L_G0=0.848 L_G1=0.891 | modes G0=4 G1=4 union=8/8  hq G0=0.59 G1=0.62 union=0.61 | FD G0=2.230 G1=2.165 union=0.038 | 2.1s
+step  5000  L_Dr=1.206 L_Dc=0.000 L_G0=0.862 L_G1=0.876 | modes G0=4 G1=4 union=8/8  hq G0=0.62 G1=0.64 union=0.63 | FD G0=2.157 G1=2.153 union=0.058 | 2.6s
+step  6000  L_Dr=1.164 L_Dc=0.000 L_G0=0.967 L_G1=0.934 | modes G0=4 G1=4 union=7/8  hq G0=0.64 G1=0.63 union=0.63 | FD G0=2.129 G1=2.084 union=0.067 | 3.2s
+frame arena peak 13666432 B (5 chunks reserved 5242880 B); persist 62464 B; elapsed 3.16s; 1896.6 steps/s
