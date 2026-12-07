@@ -10,13 +10,18 @@
 
 CC        ?= gcc
 COSMOCC   ?= cosmocc
-COSMOBIN  := $(dir $(shell command -v $(COSMOCC) 2>/dev/null || echo $(COSMOCC)))   # fall back to COSMOCC's own dir if not yet on PATH
+# Fall back to COSMOCC's own dir if it is not yet on PATH. Keep this comment on its own line: a trailing
+# comment on a := line leaves its leading spaces in the value, and "$(COSMOBIN)cosmoar" then runs a directory.
+COSMOBIN  := $(strip $(dir $(shell command -v $(COSMOCC) 2>/dev/null || echo $(COSMOCC))))
 COSMOAR   ?= $(COSMOBIN)cosmoar
 COSMORANLIB ?= $(COSMOBIN)cosmoranlib
 CFLAGS    ?= -O2 -std=c11 -Wall -Wextra
 STEPS     ?= 300
 
 CLAPACK_URL ?= https://www.netlib.org/clapack/clapack.tgz
+# sha256 of clapack.tgz (CLAPACK-3.2.1, 7,211,104 bytes), fetched from CLAPACK_URL 2026-12-07T08:35Z.
+CLAPACK_SHA256 ?= 6dc4c382164beec8aaed8fd2acc36ad24232c406eda6db462bd4c41d5e455fac
+SHA256SUM := $(shell command -v sha256sum 2>/dev/null || echo shasum -a 256)
 CLAPACK_DIR := third_party/CLAPACK-3.2.1
 CLAPACK_LIBS := $(CLAPACK_DIR)/lapack_COSMO.a $(CLAPACK_DIR)/blas_COSMO.a $(CLAPACK_DIR)/F2CLIBS/libf2c.a
 
@@ -41,7 +46,9 @@ native: build
 #     (either register binfmt_misc ':APE:M::MZqFpD::<ape loader>:' or let /bin/sh's ENOEXEC fallback run the stub)
 $(CLAPACK_DIR)/make.inc:
 	mkdir -p third_party
-	cd third_party && curl -fsSLO $(CLAPACK_URL) && tar xzf clapack.tgz && rm -f clapack.tgz
+	cd third_party && curl -fsSLO $(CLAPACK_URL) \
+	  && echo "$(CLAPACK_SHA256)  clapack.tgz" | $(SHA256SUM) -c - \
+	  && tar xzf clapack.tgz && rm -f clapack.tgz
 	sed -e 's|^PLAT *=.*|PLAT = _COSMO|' \
 	    -e 's|^CC *=.*|CC = $(COSMOCC)|' \
 	    -e 's|^LOADER *=.*|LOADER = $(COSMOCC)|' \
@@ -50,6 +57,10 @@ $(CLAPACK_DIR)/make.inc:
 	    -e 's|^ARCH *=.*|ARCH = $(COSMOAR)|' \
 	    -e 's|^RANLIB *=.*|RANLIB = $(COSMORANLIB)|' \
 	    $(CLAPACK_DIR)/make.inc.example > $@
+	# libf2c post-processes every object with the HOST "ld -r -x" (strip local symbols). Apple ld rejects it
+	# ("Missing -arch option"), and on cosmocc fat objects it only touches the x86-64 half anyway.
+	# libf2c/Makefile's own comment: "remove both the ld and mv lines above" when ld is unsuitable.
+	sed -i.orig -e '/ld -r -x -o/d' -e '/mv $$\*\.xxx/d' $(CLAPACK_DIR)/F2CLIBS/libf2c/Makefile
 
 clapack: $(CLAPACK_DIR)/make.inc
 	chmod +x $(COSMOBIN)* 2>/dev/null || true

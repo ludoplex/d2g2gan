@@ -1,0 +1,11 @@
+# d2g2gan APE run  2026-12-07T08:42:01Z  host=[Darwin arm64 Apple M2 Max]  args=[--hidden 128 --lr 1e-3 --steps 6000 --eval-every 1000]
+# build: make clapack + make cosmo (cosmocc 4.0.2, CLAPACK 3.2.1 reference BLAS)
+d2g2gan  B=256 Z=8 H=128 steps=6000 lr=0.001 lambda=0.5 seed=0x9e3779b97f4a7c15
+persist arena: 1048576 B reserved / 62464 B used / 64 allocs
+step  1000  L_Dr=1.319 L_Dc=0.001 L_G0=0.743 L_G1=0.734 | modes G0=2 G1=1 union=1/8  hq G0=0.05 G1=0.03 union=0.04 | FD G0=3.893 G1=2.669 union=0.084 | 5.4s
+step  2000  L_Dr=1.274 L_Dc=0.000 L_G0=0.816 L_G1=0.747 | modes G0=4 G1=4 union=8/8  hq G0=0.42 G1=0.45 union=0.43 | FD G0=2.307 G1=2.483 union=0.007 | 10.9s
+step  3000  L_Dr=1.250 L_Dc=0.000 L_G0=0.853 L_G1=0.784 | modes G0=4 G1=4 union=8/8  hq G0=0.49 G1=0.57 union=0.53 | FD G0=2.078 G1=2.159 union=0.021 | 16.5s
+step  4000  L_Dr=1.205 L_Dc=0.000 L_G0=0.812 L_G1=0.818 | modes G0=4 G1=4 union=8/8  hq G0=0.63 G1=0.59 union=0.61 | FD G0=2.121 G1=2.135 union=0.045 | 22.1s
+step  5000  L_Dr=1.157 L_Dc=0.000 L_G0=0.918 L_G1=0.906 | modes G0=4 G1=4 union=8/8  hq G0=0.66 G1=0.63 union=0.65 | FD G0=2.169 G1=2.142 union=0.047 | 27.4s
+step  6000  L_Dr=1.169 L_Dc=0.000 L_G0=0.867 L_G1=0.910 | modes G0=4 G1=4 union=8/8  hq G0=0.60 G1=0.60 union=0.60 | FD G0=2.250 G1=2.086 union=0.074 | 32.7s
+frame arena peak 13666432 B (5 chunks reserved 5242880 B); persist 62464 B; elapsed 32.70s; 183.5 steps/s

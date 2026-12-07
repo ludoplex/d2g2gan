@@ -1,0 +1,12 @@
+# d2g2gan native run 2026-12-07T08:51:58Z host=[Linux 7.0.0-44-generic x86_64 AMD Ryzen 7 5700X 8-Core Processor] args=[--hidden 128 --lr 1e-3 --steps 6000 --eval-every 1000] OPENBLAS_NUM_THREADS=1
+# build: gcc -O2 -std=c11 + libopenblas.so.0 (0.3.32+ds-5)
+d2g2gan  B=256 Z=8 H=128 steps=6000 lr=0.001 lambda=0.5 seed=0x9e3779b97f4a7c15
+persist arena: 1048576 B reserved / 62464 B used / 64 allocs
+step  1000  L_Dr=1.293 L_Dc=0.000 L_G0=0.765 L_G1=0.739 | modes G0=2 G1=1 union=2/8  hq G0=0.05 G1=0.05 union=0.05 | FD G0=3.071 G1=2.975 union=0.013 | 2.7s
+step  2000  L_Dr=1.266 L_Dc=0.000 L_G0=0.745 L_G1=0.790 | modes G0=4 G1=4 union=8/8  hq G0=0.36 G1=0.36 union=0.36 | FD G0=2.290 G1=2.175 union=0.004 | 5.3s
+step  3000  L_Dr=1.211 L_Dc=0.000 L_G0=0.808 L_G1=0.866 | modes G0=4 G1=4 union=8/8  hq G0=0.52 G1=0.57 union=0.55 | FD G0=2.259 G1=2.272 union=0.018 | 7.7s
+step  4000  L_Dr=1.179 L_Dc=0.000 L_G0=0.851 L_G1=0.892 | modes G0=4 G1=4 union=8/8  hq G0=0.58 G1=0.62 union=0.60 | FD G0=2.185 G1=2.159 union=0.041 | 10.2s
+step  5000  L_Dr=1.203 L_Dc=0.000 L_G0=0.859 L_G1=0.875 | modes G0=4 G1=4 union=8/8  hq G0=0.59 G1=0.66 union=0.62 | FD G0=2.184 G1=2.207 union=0.061 | 12.6s
+step  6000  L_Dr=1.149 L_Dc=0.000 L_G0=0.960 L_G1=0.946 | modes G0=4 G1=4 union=7/8  hq G0=0.62 G1=0.67 union=0.64 | FD G0=2.188 G1=2.048 union=0.061 | 15.0s
+frame arena peak 13666432 B (5 chunks reserved 5242880 B); persist 62464 B; elapsed 14.99s; 400.3 steps/s
+exit=0
