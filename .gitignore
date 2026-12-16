@@ -8,3 +8,4 @@ third_party/
 cosmocc/
 samples.tsv
 *.o
+.cosmocc/

@@ -1,20 +1,28 @@
 # d2g2gan — dual-discriminator / dual-generator GAN in C, two build targets from one source.
 #
 #   make native      gcc + system OpenBLAS (Ubuntu: apt install libopenblas-dev)     -> build/d2g2gan.native
+#   make toolchain   fetch the pinned cosmocc (cosmocc.mk) into .cosmocc/$(COSMOCC_VERSION)
 #   make clapack     fetch + build netlib CLAPACK 3.2.1 with cosmocc (pure C, static) -> third_party/CLAPACK-3.2.1/*.a
 #   make cosmo       cosmocc + CLAPACK                                                -> build/d2g2gan.com (APE)
 #   make test        300-step smoke run of whichever targets are built
 #   make clean
 #
-# Override: COSMOCC=/opt/cosmocc/bin/cosmocc  CLAPACK_URL=...  STEPS=300
+# Override: COSMOCC=/path/to/cosmocc  CLAPACK_URL=...  STEPS=300
 
 CC        ?= gcc
-COSMOCC   ?= cosmocc
+include cosmocc.mk
+COSMOCC_DIR ?= $(CURDIR)/.cosmocc/$(COSMOCC_VERSION)
+COSMOCC   ?= $(COSMOCC_DIR)/bin/cosmocc
+ifneq ($(filter cosmo clapack third_party/%,$(MAKECMDGOALS)),)
+ifeq ($(findstring (GCC) $(COSMOCC_GCC),$(shell $(COSMOCC) --version 2>/dev/null)),)
+$(error $(COSMOCC) is not cosmocc $(COSMOCC_VERSION); run: make toolchain)
+endif
+endif
 # Fall back to COSMOCC's own dir if it is not yet on PATH. Keep this comment on its own line: a trailing
 # comment on a := line leaves its leading spaces in the value, and "$(COSMOBIN)cosmoar" then runs a directory.
 COSMOBIN  := $(strip $(dir $(shell command -v $(COSMOCC) 2>/dev/null || echo $(COSMOCC))))
 COSMOAR   ?= $(COSMOBIN)cosmoar
-COSMORANLIB ?= $(COSMOBIN)cosmoranlib
+COSMORANLIB ?= $(COSMOBIN)x86_64-linux-cosmo-ranlib
 CFLAGS    ?= -O2 -std=c11 -Wall -Wextra
 STEPS     ?= 300
 
@@ -25,7 +33,7 @@ SHA256SUM := $(shell command -v sha256sum 2>/dev/null || echo shasum -a 256)
 CLAPACK_DIR := third_party/CLAPACK-3.2.1
 CLAPACK_LIBS := $(CLAPACK_DIR)/lapack_COSMO.a $(CLAPACK_DIR)/blas_COSMO.a $(CLAPACK_DIR)/F2CLIBS/libf2c.a
 
-.PHONY: all native cosmo clapack test clean
+.PHONY: all native cosmo clapack toolchain test clean
 
 all: native
 
@@ -37,9 +45,13 @@ NATIVE_LIBS := $(if $(filter Darwin,$(shell uname -s)),-framework Accelerate,-lo
 native: build
 	$(CC) $(CFLAGS) -o build/d2g2gan.native d2g2gan.c $(NATIVE_LIBS)
 
+toolchain:
+	@sh scripts/download-cosmocc.sh $(COSMOCC_DIR) $(COSMOCC_VERSION) $(COSMOCC_SHA256)
+	@echo "cosmocc $(COSMOCC_VERSION) ready: $(COSMOCC_DIR)/bin"
+
 # --- CLAPACK under cosmocc -------------------------------------------------------------------------
 # Every line below is a gotcha that was hit for real (2026-09-14, see README "Cosmopolitan notes"):
-#   * cosmocc is GCC 14: f2c output needs gnu89 + pre-included headers or implicit decls hard-error
+#   * cosmocc is GCC 16: f2c output needs gnu89 + pre-included headers or implicit decls hard-error
 #   * F2CLIBS/libf2c/Makefile hardcodes GNU ar -> re-archive with cosmoar so the .aarch64 twin exists
 #   * cosmocc.zip ships cosmoranlib without the exec bit
 #   * CLAPACK's lapacklib target RUNS its INSTALL test binaries -> APE must be executable here
