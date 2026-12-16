@@ -67,7 +67,7 @@ per-checkpoint timings.
 
 1. OpenBLAS is a dynamic glibc library — unusable from a static APE. Netlib CLAPACK 3.2.1
    (https://www.netlib.org/clapack/clapack.tgz) is f2c-translated C and builds with any C compiler.
-2. cosmocc is GCC 14, which hard-errors on implicit declarations that 2009-era f2c output relies
+2. cosmocc 5.0.0 is GCC 16, which hard-errors on implicit declarations that 2009-era f2c output relies
    on: build CLAPACK with `-std=gnu89 -Wno-implicit-function-declaration -include stdio.h -include string.h -include stdlib.h`.
 3. `F2CLIBS/libf2c/Makefile` hardcodes GNU `ar`, so the archive lacks the `.aarch64/` fat-object
    twin and the link fails with *missing concomitant ../F2CLIBS/.aarch64/libf2c.a*. Re-archive with
@@ -92,7 +92,8 @@ per-checkpoint timings.
 
 ```sh
 make native            # needs libopenblas-dev
-make cosmo             # needs cosmocc on PATH (or COSMOCC=/opt/cosmocc/bin/cosmocc); fetches + builds CLAPACK
+make toolchain         # fetches cosmocc 5.0.0 (version + sha256 in cosmocc.mk) into .cosmocc/5.0.0
+make cosmo             # pinned cosmocc (or COSMOCC=/path/to/cosmocc, GCC version checked); fetches + builds CLAPACK
 make test STEPS=300    # smoke both, asserts on
 ./build/d2g2gan.com --hidden 128 --lr 1e-3 --steps 6000 --eval-every 1000   # writes samples.tsv
 ```
